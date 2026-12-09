@@ -5,6 +5,7 @@ import networkx as nx
 import pandas as pd
 import streamlit as st
 
+from scipy.stats import spearmanr
 from conservation import column_entropy
 from data_retrieval import retrieve_network, retrieve_ppi_string, select_proteins
 from network_analysis import generate_network, get_centralities
@@ -105,5 +106,42 @@ with tab3:
     st.write("Conservation per column (gaps > 50% left blank):")
     st.line_chart(pd.Series(per_column, name="log2(20) - entropy"))
 
+# ---------- 4. Analysis ----------
+INTERPRETATION = """
+No significant relationship was found between well-connected and conserved proteins. All five rho values are negative and all p-values are above 0.05. The strongest result is eigenvector, with rho = -0.35 and p = 0.12, but the trend is still weak.
+
+The result may not hold in general because of seed bias. All 20 partners were chosen because they share one thing: interaction with BCL2. This means BCL2 is connected to all 20 other proteins, so the network is built around one protein and is not a random sample. Another reason is that the species differ in each family. For instance, BECN1 includes frog and zebrafish, while several families have only human, mouse and rat. Hence, conservation scores are not fully comparable between families.
+"""
+
 with tab4:
-    st.write("Coming in part B.")
+    data = centralities.join(cons[["conservation"]])
+
+    # Spearman correlation for all five measures
+    results = []
+    for m in MEANING:
+        rho, p = spearmanr(data[m], data["conservation"])
+        results.append({"centrality": m, "Spearman rho": rho, "p-value": p})
+    corr = pd.DataFrame(results).set_index("centrality")
+
+    st.subheader("Spearman correlation with conservation (n = 21)")
+    st.dataframe(corr.style.format("{:.3f}"), use_container_width=True)
+    st.caption("p < 0.05 would suggest a real association. Spearman uses ranks, "
+               "so it does not assume a straight-line relationship.")
+
+    # Scatter plot for a chosen measure
+    measure = st.selectbox("Centrality measure for the plot", list(MEANING), key="scatter_measure")
+    fig, ax = plt.subplots(figsize=(7, 5))
+    ax.scatter(data[measure], data["conservation"], color="steelblue")
+    for gene_name, row in data.iterrows():
+        ax.annotate(gene_name, (row[measure], row["conservation"]),
+                    fontsize=7, xytext=(3, 3), textcoords="offset points")
+    ax.set_xlabel(f"{measure} centrality")
+    ax.set_ylabel("Conservation score (mean log2(20) - entropy)")
+    rho = corr.loc[measure, "Spearman rho"]
+    ax.set_title(f"{measure}: Spearman rho = {rho:.2f}")
+    st.pyplot(fig)
+
+    # Written interpretation
+    st.subheader("Interpretation")
+    st.write(INTERPRETATION)
+    st.caption(f"{len(INTERPRETATION.split())} words (limit 200)")
