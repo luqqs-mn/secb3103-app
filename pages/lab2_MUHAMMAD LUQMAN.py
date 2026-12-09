@@ -245,7 +245,7 @@ else:
             import pandas as pd
 
             
-            header = ["-"] + list(s2)
+            header = ["", "-"] + [f"{ch}{j}" for j, ch in enumerate(s2, 1)]
             rows = []
             for i in range(len(s1) + 1):
                 row = []
